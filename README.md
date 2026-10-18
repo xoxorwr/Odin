@@ -1,3 +1,21 @@
+> ## This is a Fork
+>
+> This repository is a personal fork of the official [Odin programming language](https://github.com/odin-lang/odin)
+> compiler. It tracks upstream `master` and layers a handful of experimental additions on top of it.
+> It is **not** the official compiler.
+> For anything official, use [odin-lang/odin](https://github.com/odin-lang/odin) and [odin-lang.org](https://odin-lang.org/).
+>
+> ### Features added in this fork
+>
+> - **`odin watch` command for hot reload and live process patching.**
+> - **Compile-time variadic packs** (`..#type`) with `#unroll` support.
+> - **Package-wide `using import`.**
+> - **User-defined `@builtin` procedures.**
+> - **Contextless by default.**
+> - **.ll files are now written to /tmp ramfs**.
+
+---
+
 <p align="center">
     <img src="misc/logo-slim.png" alt="Odin logo" style="width:65%">
     <br/>
