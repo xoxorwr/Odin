@@ -2023,6 +2023,129 @@ gb_internal Type *check_in_progress_type_alias(CheckerContext *c, Entity *e) {
 	return t;
 }
 
+gb_internal bool is_entity_declared_for_selector(Entity *entity, Scope *import_scope, bool *allow_builtin);
+
+gb_internal Entity *using_import_candidate(Scope *import_scope, InternedString interned, u32 hash) {
+	if (import_scope == nullptr) {
+		return nullptr;
+	}
+	Entity *candidate = scope_lookup_current(import_scope, interned, hash);
+	bool allow_builtin = false;
+	if (!is_entity_declared_for_selector(candidate, import_scope, &allow_builtin)) {
+		return nullptr;
+	}
+	if (!is_entity_exported(candidate, allow_builtin)) {
+		return nullptr;
+	}
+	return candidate;
+}
+
+// NOTE: conservative `using import` resolution.
+// Unqualified names declared in a package brought in with `using import` are
+// only consulted after the normal (file/local) scope lookup has failed, so any
+// declaration in scope always takes precedence. A name that resolves to more
+// than one `using import` is reported as an ambiguity at the use site.
+//
+// `using import` is package-wide: an import declared in any file of the package
+// is visible from every file in it. The same imported package may be brought in
+// from several files, so candidates are deduplicated by the imported scope.
+gb_internal Entity *check_using_import_lookup(CheckerContext *c, Ast *n, bool *ambiguous) {
+	*ambiguous = false;
+	if (c->file == nullptr || c->pkg == nullptr) {
+		return nullptr;
+	}
+	AstPackage *pkg = c->pkg;
+
+	bool any_using_import = false;
+	for (AstFile *f : pkg->files) {
+		Scope *file_scope = f->scope;
+		if (file_scope != nullptr && file_scope->using_imports != nullptr && file_scope->using_imports->count > 0) {
+			any_using_import = true;
+			break;
+		}
+	}
+	if (!any_using_import) {
+		return nullptr;
+	}
+
+	TEMPORARY_ALLOCATOR_GUARD();
+
+	auto name     = n->Ident.token.string;
+	auto interned = n->Ident.interned;
+	u32  hash     = n->Ident.hash;
+
+	auto seen_imports = array_make<Entity *>(temporary_allocator(), 0, 4);
+
+	Entity *found        = nullptr;
+	Entity *found_import = nullptr;
+	isize  match_count   = 0;
+
+	for (AstFile *f : pkg->files) {
+		Scope *file_scope = f->scope;
+		if (file_scope == nullptr || file_scope->using_imports == nullptr) {
+			continue;
+		}
+		for (Entity *import_entity : *file_scope->using_imports) {
+			Scope *import_scope = import_entity->ImportName.scope;
+			if (import_scope == nullptr) {
+				continue;
+			}
+			bool already_seen = false;
+			for (Entity *prev : seen_imports) {
+				if (prev->ImportName.scope == import_scope) {
+					already_seen = true;
+					break;
+				}
+			}
+			if (already_seen) {
+				continue;
+			}
+			array_add(&seen_imports, import_entity);
+
+			Entity *candidate = using_import_candidate(import_scope, interned, hash);
+			if (candidate == nullptr) {
+				continue;
+			}
+			match_count += 1;
+			if (found == nullptr) {
+				found        = candidate;
+				found_import = import_entity;
+			}
+		}
+	}
+
+	if (match_count == 1) {
+		// `using import` is package-wide, so every file that brought in the
+		// resolved package counts as having used its import (e.g. file A may
+		// import it while file B is the one that actually uses a name from it).
+		Scope *found_scope = found_import->ImportName.scope;
+		for (AstFile *f : pkg->files) {
+			Scope *file_scope = f->scope;
+			if (file_scope == nullptr || file_scope->using_imports == nullptr) {
+				continue;
+			}
+			for (Entity *import_entity : *file_scope->using_imports) {
+				if (import_entity->ImportName.scope == found_scope) {
+					add_entity_use(c, nullptr, import_entity);
+				}
+			}
+		}
+		return found;
+	}
+	if (match_count > 1) {
+		*ambiguous = true;
+		ERROR_BLOCK();
+		error(n, "Ambiguous name '%.*s' from multiple 'using import's", LIT(name));
+		for (Entity *import_entity : seen_imports) {
+			if (using_import_candidate(import_entity->ImportName.scope, interned, hash) == nullptr) {
+				continue;
+			}
+			error_line("\t%.*s.%.*s", LIT(import_entity->ImportName.name), LIT(name));
+		}
+	}
+	return nullptr;
+}
+
 gb_internal Entity *check_ident(CheckerContext *c, Operand *o, Ast *n, Type *named_type, Type *type_hint, bool allow_import_name) {
 	GB_ASSERT(n->kind == Ast_Ident);
 	o->mode = Addressing_Invalid;
@@ -2030,7 +2153,19 @@ gb_internal Entity *check_ident(CheckerContext *c, Operand *o, Ast *n, Type *nam
 	auto name = n->Ident.token.string;
 
 	Entity *e = scope_lookup(c->scope, n->Ident.interned, n->Ident.hash);
+	bool using_import_ambiguous = false;
 	if (e == nullptr) {
+		e = check_using_import_lookup(c, n, &using_import_ambiguous);
+	}
+	if (e == nullptr) {
+		if (using_import_ambiguous) {
+			o->type = t_invalid;
+			o->mode = Addressing_Invalid;
+			if (named_type != nullptr) {
+				set_base_type(named_type, t_invalid);
+			}
+			return nullptr;
+		}
 		if (is_blank_ident(name)) {
 			error(n, "'_' cannot be used as a value");
 		} else {

@@ -1529,11 +1529,12 @@ gb_internal Ast *ast_package_decl(AstFile *f, Token token, Token name, CommentGr
 }
 
 gb_internal Ast *ast_import_decl(AstFile *f, Token token, Token relpath, Token import_name,
-                     CommentGroup *docs, CommentGroup *comment) {
+                     bool is_using, CommentGroup *docs, CommentGroup *comment) {
 	Ast *result = alloc_ast_node(f, Ast_ImportDecl);
 	result->ImportDecl.token       = token;
 	result->ImportDecl.relpath     = relpath;
 	result->ImportDecl.import_name = import_name;
+	result->ImportDecl.is_using    = is_using;
 	result->ImportDecl.docs        = docs;
 	result->ImportDecl.comment     = comment;
 	result->ImportDecl.attributes.allocator = ast_allocator(f);
@@ -5847,16 +5848,12 @@ gb_internal Ast *parse_import_decl(AstFile *f, ImportDeclKind kind) {
 		syntax_error(import_name, "Cannot use 'import' within a procedure. This must be done at the file scope");
 		s = ast_bad_decl(f, import_name, file_path);
 	} else {
-		s = ast_import_decl(f, token, file_path, import_name, docs, f->line_comment);
+		s = ast_import_decl(f, token, file_path, import_name, kind == ImportDecl_Using, docs, f->line_comment);
 		array_add(&f->imports, s);
 	}
 
 	if (f->in_when_statement) {
 		syntax_error(import_name, "Cannot use 'import' within a 'when' statement. Prefer using the file suffixes (e.g. foo_windows.odin) or '#+build' tags");
-	}
-
-	if (kind != ImportDecl_Standard) {
-		syntax_error(import_name, "'using import' is not allowed, please use the import name explicitly");
 	}
 
 	if (file_path.string == "\".\"") {

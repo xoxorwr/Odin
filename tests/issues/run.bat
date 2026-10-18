@@ -32,6 +32,13 @@ set ODIN=..\..\..\odin
 
 @rem #########################################################################################################
 
+@rem "using import" tests:
+%ODIN% test "..\test_using_import" %COMMON% || exit /b
+%ODIN% check "..\test_using_import_ambiguous" %COMMON% 2>&1 | find /c "Ambiguous name 'foo'" | findstr /x "1" || exit /b
+%ODIN% check "..\test_using_import_private" %COMMON% 2>&1 | find /c "Undeclared name: hidden" | findstr /x "1" || exit /b
+
+@rem #########################################################################################################
+
 @rem "odin check" tests:
 %ODIN% check "..\test_issue_5105_5569" %COMMON% 2>&1 | find /c "Error:" | findstr /x "4" || exit /b
 %ODIN% check "..\test_issue_6484" -no-entry-point %COMMON% || exit /b

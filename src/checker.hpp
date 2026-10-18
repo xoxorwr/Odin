@@ -620,6 +620,8 @@ struct Scope {
 	ScopeMap elements;
 	PtrMap<u64, struct GlobalDeclSource *> *placeholders; // multi-map; names a global 'when' or 'foreign' block may declare, until all are resolved
 
+	Array<Entity *> *using_imports; // only used by file scopes; import-name entities brought in by `using import`
+
 	DeclInfo *decl_info;
 
 	std::atomic<u32> flags;

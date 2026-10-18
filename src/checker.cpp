@@ -256,6 +256,7 @@ gb_internal void init_decl_info_proc(DeclInfo *d, Ast *proc_lit) {
 gb_internal Scope *create_scope(CheckerInfo *info, Scope *parent) {
 	Scope *s = permanent_alloc_item<Scope>();
 	s->parent = parent;
+	s->using_imports = nullptr;
 
 	if (parent != nullptr && parent != builtin_pkg->scope) {
 		Scope *prev_head_child = parent->head_child.load(std::memory_order_acquire);
@@ -6213,6 +6214,13 @@ gb_internal void check_add_import_decl(CheckerContext *ctx, Ast *decl) {
 		add_semantic_ident(ctx->info, id->import_name, e, true);
 		if (force_use) {
 			add_entity_use(ctx, nullptr, e);
+		}
+		if (id->is_using) {
+			if (parent_scope->using_imports == nullptr) {
+				parent_scope->using_imports = gb_alloc_item(permanent_allocator(), Array<Entity *>);
+				array_init(parent_scope->using_imports, permanent_allocator());
+			}
+			array_add(parent_scope->using_imports, e);
 		}
 	}
 

@@ -38,6 +38,28 @@ $ODIN test ../test_simple.odin -file -all-packages $COMMON
 #########################################################################################################
 
 #
+# "using import" tests:
+#
+
+$ODIN test ../test_using_import $COMMON
+
+if [[ $($ODIN check ../test_using_import_ambiguous $COMMON_CHECK 2>&1 >/dev/null | grep -c "Ambiguous name 'foo'") -eq 1 ]]; then
+	echo "SUCCESSFUL 1/1"
+else
+	echo "SUCCESSFUL 0/1"
+	exit 1
+fi
+
+if [[ $($ODIN check ../test_using_import_private $COMMON_CHECK 2>&1 >/dev/null | grep -c "Undeclared name: hidden") -eq 1 ]]; then
+	echo "SUCCESSFUL 1/1"
+else
+	echo "SUCCESSFUL 0/1"
+	exit 1
+fi
+
+#########################################################################################################
+
+#
 # "odin check" tests:
 #
 
