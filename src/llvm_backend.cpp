@@ -3170,10 +3170,18 @@ gb_internal void lb_llvm_module_passes_and_verification(lbGenerator *gen, bool d
 }
 
 gb_internal String lb_filepath_ll_for_module(lbModule *m) {
-	String path = concatenate_strings(permanent_allocator(),
-		build_context.build_paths[BuildPath_Output].basename,
-		STR_LIT("/")
-	);
+	bool use_temporary_directory = false;
+	String basename = build_context.build_paths[BuildPath_Output].basename;
+	if (USE_SEPARATE_MODULES && build_context.build_mode == BuildMode_Executable) {
+		// NOTE(bill): use a temporary directory to match the object files
+		String dir = temporary_directory(permanent_allocator());
+		if (dir.len != 0) {
+			basename = dir;
+			use_temporary_directory = true;
+		}
+	}
+
+	String path = concatenate_strings(permanent_allocator(), basename, STR_LIT("/"));
 
 	GB_ASSERT(m->module_name != nullptr);
 	String s = make_string_c(m->module_name);
@@ -3187,7 +3195,7 @@ gb_internal String lb_filepath_ll_for_module(lbModule *m) {
 		s = m->info->init_package->name;
 	}
 
-	if (build_context.out_filepath.len > 0) {
+	if (build_context.out_filepath.len > 0 || use_temporary_directory) {
 		path = concatenate_strings(permanent_allocator(), path, s);
 		path = concatenate_strings(permanent_allocator(), path, STR_LIT(".ll"));
 	} else {
